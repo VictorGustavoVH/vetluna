@@ -1,0 +1,71 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "vetluna",
+  "type": "registry:base",
+  "extends": "none",
+  "config": {
+    "style": "radix-vega",
+    "tailwind": {
+      "baseColor": "neutral",
+      "cssVariables": true
+    },
+    "iconLibrary": "lucide",
+    "rtl": false,
+    "menuColor": "default",
+    "menuAccent": "subtle"
+  },
+  "dependencies": [
+    "shadcn@4.23.1",
+    "class-variance-authority",
+    "tw-animate-css",
+    "radix-ui",
+    "lucide-react"
+  ],
+  "registryDependencies": [
+    "utils"
+  ],
+  "cssVars": {
+    "theme": {
+      "font-sans": "Inter, \"Segoe UI\", Arial, sans-serif",
+      "font-heading": "var(--font-sans)"
+    },
+    "light": {
+      "background": "#ffffff",
+      "foreground": "#162d40",
+      "card": "#ffffff",
+      "card-foreground": "#162d40",
+      "popover": "#ffffff",
+      "popover-foreground": "#162d40",
+      "primary": "#234e66",
+      "primary-foreground": "#ffffff",
+      "secondary": "#e0eff6",
+      "secondary-foreground": "#15465f",
+      "muted": "#ebedf0",
+      "muted-foreground": "#526370",
+      "accent": "#f2f7f9",
+      "accent-foreground": "#15465f",
+      "destructive": "#495563",
+      "border": "#d5dfe4",
+      "input": "#aebdc6",
+      "ring": "#4281a2",
+      "chart-1": "#234e66",
+      "chart-2": "#4281a2",
+      "chart-3": "#9dbdcf",
+      "chart-4": "#315f41",
+      "chart-5": "#526370",
+      "radius": "0.5rem",
+      "sidebar": "#ffffff",
+      "sidebar-foreground": "#162d40",
+      "sidebar-primary": "#234e66",
+      "sidebar-primary-foreground": "#ffffff",
+      "sidebar-accent": "#e0eff6",
+      "sidebar-accent-foreground": "#15465f",
+      "sidebar-border": "#d5dfe4",
+      "sidebar-ring": "#4281a2"
+    }
+  },
+  "css": {
+    "@import \"tw-animate-css\"": {},
+    "@import \"shadcn/tailwind.css\"": {}
+  }
+}

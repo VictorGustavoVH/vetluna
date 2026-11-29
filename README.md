@@ -1,36 +1,61 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# VetLuna
 
-## Getting Started
+VetLuna es un PMV para organizar los cuidados, tratamientos y administraciones de cada mascota. Está preparado para una demostración académica y pruebas de usabilidad con datos ficticios.
 
-First, run the development server:
+## Requisitos e instalación
 
-```bash
+- Node.js 24 y npm. La instalación y el build se verificaron con Node.js 24.11.0.
+- Next.js 16.4.6 con App Router, React 19.3, TypeScript 5.9 y Tailwind CSS 4.3.3. Los controles reutilizables usan shadcn/ui y Radix.
+- La configuración local funciona sin variables de entorno.
+
+```sh
+npm ci
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Abre [VetLuna en el navegador](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Comprobaciones y producción
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```sh
+npm run lint
+npx tsc --noEmit
+npm run build
+npm run start
+```
 
-## Learn More
+`npm run start` sirve la compilación de producción. Para publicar el PMV, despliega el proyecto en un alojamiento con soporte para Next.js y Node.js, configura HTTPS y verifica los recorridos en la URL final. El dominio de producción tendrá su propio almacenamiento local.
 
-To learn more about Next.js, take a look at the following resources:
+## Funcionalidades
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- **Resumen** con la mascota seleccionada, próximos cuidados, tratamientos activos, últimas administraciones y accesos rápidos.
+- **Mascotas** con selección, alta, edición, foto local y eliminación confirmada. Al eliminar una mascota se eliminan sus registros asociados.
+- **Cuidados** por fecha y con filtros de tipo y estado. El estado se calcula con la fecha local del dispositivo. Próximo corresponde a hoy y los siete días siguientes. El estado Realizado se registra manualmente.
+- **Tratamientos** activos, programados y anteriores. La duración prevista se calcula a partir de las fechas registradas, incluyendo el día de inicio y el de fin. Se pueden editar y cerrar los tratamientos activos.
+- **Administraciones** confirmadas por el usuario, con fecha, hora, indicación registrada, horario opcional y observación. Se detectan duplicados por tratamiento y fecha cuando coinciden la hora real o el horario asociado.
+- **Expediente** con datos generales, cuidados, tratamientos, administraciones y cronología por mascota.
+- **Resumen compartible** en texto, mediante la opción nativa del dispositivo o el portapapeles.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+El sistema registra indicaciones ingresadas por el usuario. Los datos ficticios de Luna son material de demostración y no constituyen instrucciones veterinarias.
 
-## Deploy on Vercel
+## Demostración
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+En la primera visita se crea el perfil ficticio de **Luna**, identificado como **Demostración**. Los próximos cuidados y el tratamiento de ejemplo se fechan respecto del día de creación. El tratamiento histórico mantiene sus fechas de 2025.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+En **Expediente**, elige **Restaurar demostración** y confirma. Esto reemplaza el perfil y los registros de Luna por los originales de ejemplo con fechas próximas actualizadas. Las demás mascotas conservan sus registros. La acción también está disponible si eliminaste todas las mascotas.
+
+## Estructura
+
+| Ruta | Contenido |
+| --- | --- |
+| `src/app/` | Entrada del App Router, metadatos, manifiesto y estilos globales |
+| `src/features/vetluna/` | Pantallas, formularios, modelo versionado, demostración y almacenamiento |
+| `src/components/ui/` | Controles compartidos de interfaz |
+| `public/vetluna-assets/` y `public/sw.js` | Identidad visual y caché de la aplicación para producción |
+| `docs/DESIGN.md` | Guía visual de VetLuna |
+
+## Almacenamiento y límites
+
+VetLuna guarda el esquema local v1 en `localStorage` del navegador. La primera carga migra la hora de administración de la versión previa, si existe, al tratamiento histórico de Luna. Los cambios se reflejan en las pestañas abiertas del mismo origen. En los navegadores con Web Locks, la escritura se coordina entre pestañas.
+
+Cada navegador, perfil y dominio conserva sus propios datos. Borrar los datos del sitio o cambiar de dispositivo impide acceder al expediente anterior. La aplicación funciona sin cuentas, servidor de datos, respaldo automático ni sincronización con clínicas. El resumen compartible es texto y refleja el momento en que se genera. El uso sin conexión en producción requiere una primera visita conectada para preparar la caché.
