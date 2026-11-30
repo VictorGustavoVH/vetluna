@@ -11,7 +11,7 @@ colors:
   resaltado: "#f2f7f9"
   texto-secundario: "#526370"
   separador: "#d5dfe4"
-  borde-campo: "#aebdc6"
+  borde-campo: "#738995"
   foco: "#4281a2"
   programada: "#28516a"
   administrada-fondo: "#dfefdf"

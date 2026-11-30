@@ -5,18 +5,19 @@ import { ChevronLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { SidebarProvider } from "@/components/ui/sidebar";
-import { Agenda, CareBanner, CareDetail, CarePage } from "./agenda";
+import { Agenda, CareBanner, CareDetail, CarePage, overdueCareLink } from "./agenda";
 import {
-  forPet, formatDate, localDate, localTime, sectionOrder, sections, treatmentStatus,
+  careStatus, doseValues, forPet, formatDate, localDate, sectionOrder, sections, treatmentStatus,
   type Administration, type Care, type Medication, type Pet, type Section, type VetData,
 } from "./data";
-import { ActionForm, CareForm, MedicationForm, PetForm } from "./forms";
+import { validateDose } from "./dose-validation";
+import { ActionForm, CareForm, FieldError, MedicationForm, Notes, PetForm, requiredValue } from "./forms";
 import { BottomNav, DesktopSidebar, MobileHeader, Shortcuts } from "./navigation";
 import { PetRecord } from "./record";
 import { PetProfile, Icon } from "./shared";
 import { Share } from "./share";
 import { initializeVetData, restoreDemo, updateVetData, useVetData } from "./store";
-import { DoseForm, DoseHistory, Treatment, TreatmentList } from "./treatment";
+import { DoseDetail, DoseForm, DoseHistory, Treatment, TreatmentList } from "./treatment";
 
 type OpenDialog =
   | { kind: "menu" | "reset" }
@@ -24,11 +25,11 @@ type OpenDialog =
   | { kind: "pet-delete"; id: string }
   | { kind: "care-form" | "treatment-form"; petId: string; id?: string }
   | { kind: "care" | "care-delete" | "treatment" | "treatment-finish"; petId: string; id: string }
-  | { kind: "dose"; petId: string; id: string; fromTreatment?: boolean };
+  | { kind: "dose"; petId: string; id: string; fromTreatment?: boolean }
+  | { kind: "dose-detail"; petId: string; id: string; fromTreatment?: boolean }
+  | { kind: "dose-edit" | "dose-void"; petId: string; id: string; fromTreatment?: boolean; revisionCount: number };
 
-function getSection(): Section {
-  return sectionOrder.find((section) => `#${section}` === window.location.hash) ?? "inicio";
-}
+function getHash() { return window.location.hash; }
 
 function subscribeToSection(update: () => void) {
   function onHashChange() {
@@ -130,7 +131,9 @@ function useToday() {
 }
 
 export function VetLuna() {
-  const route = useSyncExternalStore(subscribeToSection, getSection, () => "inicio" as Section);
+  const hash = useSyncExternalStore(subscribeToSection, getHash, () => "");
+  const route = sectionOrder.find((section) => `#${section}` === hash.split("?")[0]) ?? "inicio";
+  const showOverdue = hash === overdueCareLink;
   const data = useVetData();
   const today = useToday();
   const [modal, setModal] = useState<OpenDialog | null>(null);
@@ -180,7 +183,7 @@ export function VetLuna() {
         {storageError && <p className="form-error" role="alert">{storageError}</p>}
         {!data || !today ? <p className="empty" role="status">Cargando datos de VetLuna…</p>
           : "error" in data ? (!storageError && <p className="form-error" role="alert">{data.error}</p>)
-          : <Workspace data={data} today={today} route={route} modal={modal} setModal={setModal} notify={notify} commit={commit} />}
+          : <Workspace data={data} today={today} route={route} showOverdue={showOverdue} modal={modal} setModal={setModal} notify={notify} commit={commit} />}
       </main>
       <BottomNav route={route} />
 
@@ -194,10 +197,11 @@ export function VetLuna() {
   );
 }
 
-function Workspace({ data, today, route, modal, setModal, notify, commit }: {
+function Workspace({ data, today, route, showOverdue, modal, setModal, notify, commit }: {
   data: VetData;
   today: string;
   route: Section;
+  showOverdue: boolean;
   modal: OpenDialog | null;
   setModal: (modal: OpenDialog | null) => void;
   notify: (message: string) => void;
@@ -208,9 +212,11 @@ function Workspace({ data, today, route, modal, setModal, notify, commit }: {
   const records = forPet(data, petId);
   const active = records.treatments.filter((item) => treatmentStatus(item, today) === "Activo");
   const pending = records.cares.filter((item) => !item.completedOn && item.date >= today);
+  const overdue = records.cares.filter((item) => careStatus(item, today) === "Vencido");
   const showCare = (care: Care) => setModal({ kind: "care", petId, id: care.id });
   const showTreatment = (treatment: Medication) => setModal({ kind: "treatment", petId, id: treatment.id });
   const showDose = (treatment: Medication) => setModal({ kind: "dose", petId, id: treatment.id });
+  const showDoseDetail = (dose: Administration) => setModal({ kind: "dose-detail", petId, id: dose.id });
   const dosesFor = (treatment: Medication) => records.doses.filter((dose) => dose.treatmentId === treatment.id);
 
   return (
@@ -242,7 +248,15 @@ function Workspace({ data, today, route, modal, setModal, notify, commit }: {
           <div className="panels">
             <section>
               <h2>Próximos cuidados</h2>
-              <Agenda cares={pending.slice(0, 3)} today={today} onDetail={showCare} />
+              {pending.length ? <Agenda cares={pending.slice(0, 3)} today={today} onDetail={showCare} />
+                : <p className="empty">Sin cuidados próximos</p>}
+              {overdue.length > 0 && (
+                <section className="dashboard-section overdue-cares" aria-labelledby="overdue-cares-title">
+                  <h2 id="overdue-cares-title">Cuidados vencidos <span className="overdue-count">{overdue.length}</span></h2>
+                  <Agenda cares={overdue.slice(0, 3)} today={today} onDetail={showCare} />
+                  <a className="overdue-link" href={overdueCareLink}>Ver cuidados vencidos</a>
+                </section>
+              )}
             </section>
             <section>
               <h2>Tratamientos activos</h2>
@@ -256,7 +270,7 @@ function Workspace({ data, today, route, modal, setModal, notify, commit }: {
           </div>
           <section className="dashboard-section">
             <h2>Últimas administraciones</h2>
-            <DoseHistory doses={records.doses.slice(0, 3)} />
+            <DoseHistory doses={records.doses.slice(0, 3)} onDetail={showDoseDetail} />
           </section>
           <nav className="dashboard-section" aria-label="Accesos rápidos">
             <h2>Accesos rápidos</h2>
@@ -271,10 +285,10 @@ function Workspace({ data, today, route, modal, setModal, notify, commit }: {
             <PetRecord pet={pet} records={records} today={today}
               onEdit={() => setModal({ kind: "pet-form", id: pet.id })}
               onDelete={() => setModal({ kind: "pet-delete", id: pet.id })}
-              onCare={showCare} onTreatment={showTreatment} />
+              onCare={showCare} onTreatment={showTreatment} onDose={showDoseDetail} />
           )}
           {route === "cuidados" && (
-            <CarePage cares={records.cares} today={today} onDetail={showCare}
+            <CarePage key={String(showOverdue)} cares={records.cares} today={today} onDetail={showCare} showOverdue={showOverdue}
               onAdd={() => setModal({ kind: "care-form", petId })} />
           )}
           {route === "tratamientos" && (
@@ -319,13 +333,20 @@ function RecordDialog({ data, today, modal, setModal, commit }: {
   const pet = data.pets.find((item) => item.id === petId);
   const id = "id" in modal ? modal.id : undefined;
   const care = data.cares.find((item) => item.id === id && item.petId === petId);
-  const treatment = data.treatments.find((item) => item.id === id && item.petId === petId);
+  const dose = data.doses.find((item) => item.id === id && item.petId === petId);
+  const treatment = data.treatments.find((item) => item.id === (dose?.treatmentId ?? id) && item.petId === petId);
   let back: (() => void) | undefined;
   if (care && (modal.kind === "care-delete" || modal.kind === "care-form")) {
     back = () => setModal({ kind: "care", petId: care.petId, id: care.id });
   }
   if (treatment && (modal.kind === "treatment-form" || modal.kind === "treatment-finish" || (modal.kind === "dose" && modal.fromTreatment))) {
     back = () => setModal({ kind: "treatment", petId: treatment.petId, id: treatment.id });
+  }
+  if (treatment && modal.kind === "dose-detail" && modal.fromTreatment) {
+    back = () => setModal({ kind: "treatment", petId: treatment.petId, id: treatment.id });
+  }
+  if (dose && (modal.kind === "dose-edit" || modal.kind === "dose-void")) {
+    back = () => setModal({ kind: "dose-detail", petId: dose.petId, id: dose.id, fromTreatment: modal.fromTreatment });
   }
   const doses = treatment ? forPet(data, treatment.petId).doses.filter((item) => item.treatmentId === treatment.id) : [];
   let title = "Registro no disponible";
@@ -404,8 +425,14 @@ function RecordDialog({ data, today, modal, setModal, commit }: {
     body = <MedicationForm treatment={treatment} onSave={(values) => commit((current) => {
       findRecord(current.pets, pet.id);
       const latest = id ? findRecord(current.treatments, id) : undefined;
-      if (latest && current.doses.some((item) => item.treatmentId === id && (item.date < values.start || item.date > values.end))) {
-        throw new Error("El periodo debe incluir las fechas de las administraciones registradas.");
+      if (latest) {
+        const validDates = current.doses.filter((item) => item.treatmentId === id && item.status !== "Anulada").map((item) => item.date);
+        if (validDates.some((date) => date < values.start) || (latest.finishedOn && latest.finishedOn < values.start)) {
+          throw new FieldError("start", "El inicio debe incluir las administraciones válidas y ser anterior o igual al cierre.");
+        }
+        if (validDates.some((date) => date > values.end)) {
+          throw new FieldError("end", "La fecha de finalización debe incluir las administraciones válidas.");
+        }
       }
       const record: Medication = { ...values, petId: pet.id, id: id ?? newId("treatment"), finishedOn: latest?.finishedOn ?? "" };
       return { ...current, treatments: replaceRecord(current.treatments, record, Boolean(id)) };
@@ -424,7 +451,7 @@ function RecordDialog({ data, today, modal, setModal, commit }: {
           <Button className="secondary-action" variant="outline" type="button" onClick={() => setModal({ kind: "treatment-finish", petId: pet.id, id: treatment.id })}>Finalizar tratamiento</Button>}
       </div>
       <h3>Historial de administraciones</h3>
-      <DoseHistory doses={doses} />
+      <DoseHistory doses={doses} onDetail={(item) => setModal({ kind: "dose-detail", petId: pet.id, id: item.id, fromTreatment: true })} />
     </>;
   }
 
@@ -441,34 +468,65 @@ function RecordDialog({ data, today, modal, setModal, commit }: {
   }
 
   if (pet && treatment && modal.kind === "dose") {
-    title = "Registrar administración";
+    title = treatmentStatus(treatment, today) === "Finalizado" ? "Registrar administración anterior" : "Registrar administración";
     body = <>
       <p className="muted">{pet.name}{pet.demo && " · Demostración"}</p>
-      <DoseForm treatment={treatment} doses={doses} onRecord={(values) => commit((current) => {
+      <DoseForm treatment={treatment} doses={doses} onRecord={(values, _reason, confirmation) => commit((current) => {
         const latest = findRecord(current.treatments, treatment.id);
-        if (values.date < latest.start || values.date > latest.end || (latest.finishedOn && values.date > latest.finishedOn)) {
-          throw new Error("La fecha debe estar dentro del periodo del tratamiento.");
-        }
-        const now = new Date();
-        if (`${values.date}T${values.time}` > `${localDate(now)}T${localTime(now)}`) {
-          throw new Error("Elige una fecha y hora que ya hayan ocurrido.");
-        }
         if (latest.name !== treatment.name || latest.directions !== treatment.directions) {
           throw new Error("La indicación cambió. Vuelve a abrir el formulario y revísala antes de confirmar.");
         }
-        const slot = values.slot === "unscheduled" ? "" : values.slot;
-        if (slot && !latest.times.includes(slot)) throw new Error("El horario cambió. Selecciona un horario vigente.");
-        if (current.doses.some((item) => item.treatmentId === latest.id && item.date === values.date &&
-          (item.time === values.time || (slot && item.slot === slot)))) {
-          throw new Error("Ya hay una administración registrada para esa fecha y hora u horario asociado.");
-        }
+        validateDose(current.doses, latest, values, undefined, confirmation);
         const record: Administration = {
-          ...values, slot, id: newId("dose"), petId: latest.petId, treatmentId: latest.id,
+          ...values, id: newId("dose"), petId: latest.petId, treatmentId: latest.id,
           medication: latest.name, directions: latest.directions, status: "Registrada",
         };
         return { ...current, doses: [...current.doses, record] };
       }, "Administración registrada")} />
     </>;
+  }
+
+  if (dose && modal.kind === "dose-detail") {
+    const openRevision = (kind: "dose-edit" | "dose-void") => setModal({
+      ...modal, kind, revisionCount: dose.revisions?.length ?? 0,
+    });
+    title = "Detalle de administración";
+    body = <>
+      <p className="muted">{pet?.name}</p>
+      <DoseDetail dose={dose} />
+      {dose.status !== "Anulada" && <div className="actions">
+        <Button className="primary" type="button" onClick={() => openRevision("dose-edit")}>Corregir administración</Button>
+        <Button className="secondary-action" variant="outline" type="button" onClick={() => openRevision("dose-void")}>Anular administración</Button>
+      </div>}
+    </>;
+  }
+
+  if (dose && (modal.kind === "dose-edit" || modal.kind === "dose-void")) {
+    const revise = (kind: "Corregida" | "Anulada", reason: string, values?: ReturnType<typeof doseValues>, confirmation?: string) => commit((current) => {
+      const latest = findRecord(current.doses, dose.id);
+      if (latest.status === "Anulada" || (latest.revisions?.length ?? 0) !== modal.revisionCount) {
+        throw new Error("Este registro cambió. Vuelve al detalle y revísalo antes de continuar.");
+      }
+      if (values) validateDose(current.doses, findRecord(current.treatments, latest.treatmentId), values, latest, confirmation);
+      const revised: Administration = {
+        ...latest, ...values, status: kind,
+        revisions: [...(latest.revisions ?? []), { kind, reason, at: new Date().toISOString(), previous: doseValues(latest) }],
+      };
+      return { ...current, doses: replaceRecord(current.doses, revised, true) };
+    }, `Administración ${kind.toLowerCase()}`);
+    if (modal.kind === "dose-edit" && treatment) {
+      title = "Corregir administración";
+      body = <DoseForm existing={dose} treatment={treatment} doses={doses}
+        onRecord={(values, reason, confirmation) => revise("Corregida", reason, values, confirmation)} />;
+    }
+    if (modal.kind === "dose-void") {
+      title = "Anular administración";
+      body = <ActionForm label="Confirmar anulación" onCancel={back ?? close}
+        onSave={(form) => revise("Anulada", requiredValue(form, "reason", "Motivo de la anulación"))}>
+        <p>La administración de <strong>{dose.medication}</strong> del {formatDate(dose.date)} a las {dose.time} quedará en el historial como anulada.</p>
+        <Notes label="Motivo de la anulación" name="reason" required />
+      </ActionForm>;
+    }
   }
 
   return <Modal title={title} step={modal.kind} onClose={close} onBack={back}>{body}</Modal>;

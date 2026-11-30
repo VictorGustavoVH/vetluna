@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { careStatus, careTypes, formatDate, type Care } from "./data";
@@ -26,12 +26,14 @@ export function CareBanner({ care, onDetail }: { care: Care; onDetail: AgendaPro
 }
 
 export function Agenda({ full = false, cares, today, onDetail }: AgendaProps & { full?: boolean }) {
-  if (!cares.length) return <p className="empty">No hay cuidados para mostrar.</p>;
+  const descriptionId = useId();
+  if (!cares.length) return <p className="empty">Todavía no hay cuidados registrados para esta mascota.</p>;
   return (
     <div className="rows">
       {cares.map((care) => (
         <button key={care.id} className={full ? "row full" : "row"} type="button"
-          aria-label={`Ver detalle de ${care.name}`} onClick={() => onDetail(care)}>
+          aria-label={`Ver detalle de ${care.name}`} aria-describedby={`${descriptionId}-${care.id}`} onClick={() => onDetail(care)}>
+          <span className="sr-only" id={`${descriptionId}-${care.id}`}>{formatDate(care.date)} · {careStatus(care, today)}</span>
           <time className="date" dateTime={care.date} aria-label={formatDate(care.date)}>
             <b>{care.date.slice(-2)}</b>
             <small>{formatDate(care.date, { month: "short" }).replace(".", "").toUpperCase()}</small>
@@ -48,8 +50,10 @@ export function Agenda({ full = false, cares, today, onDetail }: AgendaProps & {
   );
 }
 
-export function CarePage({ cares, today, onDetail, onAdd }: AgendaProps & { onAdd: () => void }) {
-  const [status, setStatus] = useState("");
+export const overdueCareLink = "#cuidados?vencidos";
+
+export function CarePage({ cares, today, onDetail, onAdd, showOverdue }: AgendaProps & { onAdd: () => void; showOverdue: boolean }) {
+  const [status, setStatus] = useState(showOverdue ? "Vencido" : "");
   const [type, setType] = useState("");
   const filtered = cares.filter((care) => (!status || careStatus(care, today) === status) && (!type || care.type === type));
 
@@ -72,7 +76,16 @@ export function CarePage({ cares, today, onDetail, onAdd }: AgendaProps & { onAd
           </select>
         </label>
       </div>
-      <Agenda full cares={filtered} today={today} onDetail={onDetail} />
+      {cares.length > 0 && filtered.length === 0 ? (
+        <div className="empty">
+          <p role="status">Ningún cuidado coincide con los filtros seleccionados.</p>
+          <Button className="secondary-action history-action" variant="outline" type="button" onClick={() => {
+            setStatus("");
+            setType("");
+            if (showOverdue) window.location.replace("#cuidados");
+          }}>Limpiar filtros</Button>
+        </div>
+      ) : <Agenda full cares={filtered} today={today} onDetail={onDetail} />}
     </>
   );
 }

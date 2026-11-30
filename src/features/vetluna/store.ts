@@ -25,6 +25,11 @@ function hasTextFields<T extends string>(value: unknown, fields: T[]): value is 
     && fields.every((field) => typeof (value as Record<string, unknown>)[field] === "string");
 }
 
+function hasDoseValues(value: unknown) {
+  return hasTextFields(value, ["date", "time", "slot", "notes"])
+    && isDate(value.date) && isTime(value.time) && (!value.slot || isTime(value.slot));
+}
+
 function decode(raw: string): VetData {
   const value: VetData | null = JSON.parse(raw);
   if (
@@ -41,8 +46,14 @@ function decode(raw: string): VetData {
     !value.treatments.every((item) => hasTextFields(item, ["id", "petId", "name", "directions", "frequency", "start", "end", "notes", "finishedOn"])
       && isDate(item.start) && isDate(item.end) && item.start <= item.end && (!item.finishedOn || isDate(item.finishedOn))
       && Array.isArray(item.times) && item.times.every(isTime)) ||
-    !value.doses.every((dose) => hasTextFields(dose, ["id", "petId", "treatmentId", "medication", "directions", "date", "time", "slot", "status", "notes"])
-      && isDate(dose.date) && isTime(dose.time) && (!dose.slot || isTime(dose.slot)) && dose.status === "Registrada")
+    !value.doses.every((dose) => hasTextFields(dose, ["id", "petId", "treatmentId", "medication", "directions", "status"])
+      && hasDoseValues(dose) && (
+        dose.revisions === undefined ? dose.status === "Registrada" :
+          Array.isArray(dose.revisions) && dose.revisions.at(-1)?.kind === dose.status &&
+          dose.revisions.every((revision) => hasTextFields(revision, ["kind", "reason", "at"])
+            && (revision.kind === "Corregida" || revision.kind === "Anulada")
+            && Boolean(revision.reason.trim()) && Number.isFinite(Date.parse(revision.at)) && hasDoseValues(revision.previous))
+      ))
   ) {
     throw new Error(schemaFailure.error);
   }

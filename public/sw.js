@@ -1,4 +1,4 @@
-const cacheName = "vetluna-next-v2";
+const cacheName = "vetluna-next-v3";
 const assets = [
   "calendar-event.svg",
   "chevron-right.svg",

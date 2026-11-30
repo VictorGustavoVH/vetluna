@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Agenda } from "./agenda";
-import { formatDate, petDetails, type Care, type Medication, type Pet, type Records } from "./data";
+import { formatDate, localDate, localTime, petDetails, type Administration, type Care, type Medication, type Pet, type Records } from "./data";
 import { Facts } from "./shared";
 import { DoseHistory, TreatmentList } from "./treatment";
 
 const sections = ["Información general", "Cuidados", "Tratamientos", "Administraciones", "Cronología"] as const;
 
-export function PetRecord({ pet, records, today, onEdit, onDelete, onCare, onTreatment }: {
+export function PetRecord({ pet, records, today, onEdit, onDelete, onCare, onTreatment, onDose }: {
   pet: Pet;
   records: Records;
   today: string;
@@ -15,6 +15,7 @@ export function PetRecord({ pet, records, today, onEdit, onDelete, onCare, onTre
   onDelete: () => void;
   onCare: (care: Care) => void;
   onTreatment: (treatment: Medication) => void;
+  onDose: (dose: Administration) => void;
 }) {
   const [section, setSection] = useState<(typeof sections)[number]>("Información general");
 
@@ -40,7 +41,7 @@ export function PetRecord({ pet, records, today, onEdit, onDelete, onCare, onTre
         )}
         {section === "Cuidados" && <Agenda full cares={records.cares} today={today} onDetail={onCare} />}
         {section === "Tratamientos" && <TreatmentList treatments={records.treatments} today={today} onDetail={onTreatment} />}
-        {section === "Administraciones" && <DoseHistory doses={records.doses} />}
+        {section === "Administraciones" && <DoseHistory doses={records.doses} onDetail={onDose} />}
         {section === "Cronología" && <Timeline records={records} today={today} />}
       </section>
     </>
@@ -48,7 +49,7 @@ export function PetRecord({ pet, records, today, onEdit, onDelete, onCare, onTre
 }
 
 function Timeline({ records, today }: { records: Records; today: string }) {
-  const events: { id: string; date: string; text: string; time?: string }[] = [
+  const events: { id: string; date: string; text: string; time?: string; reason?: string }[] = [
     ...records.cares.map((care) => ({
       id: care.id,
       date: care.completedOn || care.date,
@@ -61,12 +62,18 @@ function Timeline({ records, today }: { records: Records; today: string }) {
         ...(treatment.finishedOn || end < today ? [{ id: `${treatment.id}-end`, date: end, text: `Tratamiento finalizado · ${treatment.name}` }] : []),
       ];
     }),
-    ...records.doses.map((dose) => ({
-      id: dose.id,
-      date: dose.date,
-      time: dose.time,
-      text: `Administración registrada · ${dose.medication}`,
-    })),
+    ...records.doses.flatMap((dose) => {
+      const original = dose.revisions?.[0]?.previous ?? dose;
+      return [
+        { id: dose.id, date: original.date, time: original.time,
+          text: `Administración registrada · ${dose.medication}${dose.status === "Anulada" ? " (anulada)" : dose.status === "Corregida" ? " (corregida)" : ""}` },
+        ...(dose.revisions ?? []).map((revision, index) => {
+          const at = new Date(revision.at);
+          return { id: `${dose.id}-${index}`, date: localDate(at), time: localTime(at), reason: revision.reason,
+            text: `Administración ${revision.kind.toLowerCase()} · ${dose.medication}` };
+        }),
+      ];
+    }),
   ];
   events.sort((a, b) => b.date.localeCompare(a.date) || (b.time ?? "").localeCompare(a.time ?? ""));
 
@@ -78,6 +85,7 @@ function Timeline({ records, today }: { records: Records; today: string }) {
           <p className="muted"><time dateTime={event.time ? `${event.date}T${event.time}` : event.date}>
             {formatDate(event.date)}{event.time && ` · ${event.time}`}
           </time></p>
+          {event.reason && <p className="preserve-lines">{event.reason}</p>}
         </li>
       ))}
     </ol>

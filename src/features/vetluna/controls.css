@@ -299,6 +299,98 @@ main, .vetluna-dialog {
   color: #8b2c27;
 }
 
+.field-error {
+  margin: 0;
+  color: #8b2c27;
+  font-size: 0.875rem;
+}
+
+.field :is(input, select, textarea)[aria-invalid="true"] {
+  border-color: #8b2c27;
+}
+
+.dose-warning {
+  margin-top: 16px;
+  padding: 12px;
+  border: 1px solid var(--input);
+  border-radius: 6px;
+  background: #f6e9df;
+  color: #754526;
+}
+
+.dose-warning .field {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+}
+
+.dose-warning .field input {
+  grid-column: 1;
+  grid-row: 1;
+  width: 18px;
+  min-height: 18px;
+  margin: 0;
+  accent-color: var(--primary);
+}
+
+.dose-warning .field label {
+  grid-column: 2;
+  grid-row: 1;
+  min-height: 44px;
+  align-content: center;
+}
+
+.dose-warning .field-error {
+  grid-column: 1 / -1;
+}
+
+.overdue-count {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: #f6e9df;
+  color: #754526;
+  font-size: 1rem;
+}
+
+.overdue-link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.history-action {
+  margin-top: 8px;
+}
+
+.profile-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+}
+
+.profile-demo {
+  font-weight: 600;
+}
+
+.pet-avatar {
+  width: clamp(110px, 10.3vw, 166px);
+  height: auto;
+  aspect-ratio: 1;
+  padding: 24px;
+  color: var(--secondary-foreground);
+  background: var(--accent);
+  border-radius: 50%;
+  flex: none;
+}
+
+.compact .pet-avatar {
+  width: 45px;
+  padding: 8px;
+}
+
 .empty, .muted, .local-settings p {
   color: var(--muted-foreground);
 }
@@ -529,6 +621,15 @@ main, .vetluna-dialog {
   }
   .form-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .profile-id {
+    display: none;
+  }
+
+  .pet-avatar {
+    width: 86px;
+    padding: 18px;
   }
 }
 

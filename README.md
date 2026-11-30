@@ -28,15 +28,18 @@ npm run start
 
 ## Funcionalidades
 
-- **Resumen** con la mascota seleccionada, próximos cuidados, tratamientos activos, últimas administraciones y accesos rápidos.
+- **Resumen** con la mascota seleccionada, próximos cuidados, alerta y acceso directo a cuidados vencidos, tratamientos activos y últimas administraciones.
 - **Mascotas** con selección, alta, edición, foto local y eliminación confirmada. Al eliminar una mascota se eliminan sus registros asociados.
 - **Cuidados** por fecha y con filtros de tipo y estado. El estado se calcula con la fecha local del dispositivo. Próximo corresponde a hoy y los siete días siguientes. El estado Realizado se registra manualmente.
 - **Tratamientos** activos, programados y anteriores. La duración prevista se calcula a partir de las fechas registradas, incluyendo el día de inicio y el de fin. Se pueden editar y cerrar los tratamientos activos.
-- **Administraciones** confirmadas por el usuario, con fecha, hora, indicación registrada, horario opcional y observación. Se detectan duplicados por tratamiento y fecha cuando coinciden la hora real o el horario asociado.
+- **Administraciones** confirmadas por el usuario, con fecha, hora, indicación registrada, horario opcional y observación. Un tratamiento finalizado admite capturas anteriores dentro de su periodo, hasta la fecha efectiva de cierre.
+- **Correcciones y anulaciones** con confirmación y motivo. El historial conserva los datos anteriores y la fecha del cambio. El resumen compartido usa los datos corregidos y excluye las anulaciones.
 - **Expediente** con datos generales, cuidados, tratamientos, administraciones y cronología por mascota.
 - **Resumen compartible** en texto, mediante la opción nativa del dispositivo o el portapapeles.
 
 El sistema registra indicaciones ingresadas por el usuario. Los datos ficticios de Luna son material de demostración y no constituyen instrucciones veterinarias.
+
+Para la misma mascota y tratamiento se bloquea la coincidencia exacta de fecha y hora o de fecha y horario asociado. Si al menos una entrada carece de horario asociado y las horas difieren en cinco minutos o menos, VetLuna muestra las coincidencias y pide confirmación. El umbral se ajusta con `duplicateWindowMinutes` en `src/features/vetluna/dose-validation.ts`. Es una comprobación de integridad del registro.
 
 ## Demostración
 
@@ -56,6 +59,6 @@ En **Expediente**, elige **Restaurar demostración** y confirma. Esto reemplaza 
 
 ## Almacenamiento y límites
 
-VetLuna guarda el esquema local v1 en `localStorage` del navegador. La primera carga migra la hora de administración de la versión previa, si existe, al tratamiento histórico de Luna. Los cambios se reflejan en las pestañas abiertas del mismo origen. En los navegadores con Web Locks, la escritura se coordina entre pestañas.
+VetLuna guarda el esquema local v1 en `localStorage` del navegador. El historial de revisiones es un campo opcional y se agrega al corregir o anular una administración. Los registros previos se leen sin reescribirlos. La primera carga migra la hora de administración de la versión previa, si existe, al tratamiento histórico de Luna. Los cambios se reflejan en las pestañas abiertas del mismo origen. En los navegadores con Web Locks, la escritura se coordina entre pestañas.
 
 Cada navegador, perfil y dominio conserva sus propios datos. Borrar los datos del sitio o cambiar de dispositivo impide acceder al expediente anterior. La aplicación funciona sin cuentas, servidor de datos, respaldo automático ni sincronización con clínicas. El resumen compartible es texto y refleja el momento en que se genera. El uso sin conexión en producción requiere una primera visita conectada para preparar la caché.

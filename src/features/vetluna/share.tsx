@@ -1,8 +1,9 @@
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { careStatus, duration, formatDate, petDetails, treatmentStatus, type Pet, type Records } from "./data";
+import { careStatus, duration, formatDate, formatRevisionTime, petDetails, treatmentStatus, type Pet, type Records } from "./data";
 
 function buildSummary(pet: Pet, { cares, treatments, doses }: Records, today: string) {
+  const validDoses = doses.filter((dose) => dose.status !== "Anulada");
   return [
     pet.demo ? "VetLuna · DEMOSTRACIÓN · Datos ficticios" : "VetLuna · Resumen de la mascota",
     ...petDetails(pet, today).filter(({ value }) => value).map(({ label, value }) => `${label}: ${value}`),
@@ -24,9 +25,13 @@ function buildSummary(pet: Pet, { cares, treatments, doses }: Records, today: st
     ...(treatments.length ? [] : ["Sin tratamientos registrados."]),
     "",
     "Administraciones registradas",
-    ...doses.map((dose) => [`${dose.medication} · ${formatDate(dose.date)} · ${dose.time}`,
-      dose.slot && `Horario ${dose.slot}`, dose.notes].filter(Boolean).join(" · ")),
-    ...(doses.length ? [] : ["Sin administraciones registradas."]),
+    ...validDoses.map((dose) => {
+      const revision = dose.revisions?.at(-1);
+      return [`${dose.medication} · ${formatDate(dose.date)} · ${dose.time} · ${dose.status}`,
+        dose.slot && `Horario ${dose.slot}`, dose.notes, revision && `Corrección del ${formatRevisionTime(revision.at)}: ${revision.reason}`]
+        .filter(Boolean).join(" · ");
+    }),
+    ...(validDoses.length ? [] : ["Sin administraciones válidas."]),
   ].join("\n");
 }
 
@@ -38,6 +43,7 @@ export function Share({ pet, records, today, notify }: {
 }) {
   const sheet = useRef<HTMLTextAreaElement>(null);
   const [error, setError] = useState("");
+  const [sharing, setSharing] = useState(false);
   const summary = buildSummary(pet, records, today);
   const shareData = { title: `VetLuna · ${pet.name}`, text: summary };
   const canShare = typeof navigator.share === "function" && (navigator.canShare?.(shareData) ?? true);
@@ -56,13 +62,16 @@ export function Share({ pet, records, today, notify }: {
 
   async function share() {
     setError("");
+    setSharing(true);
     try {
       await navigator.share(shareData);
-      notify("El resumen se envió al servicio de compartir");
+      notify("El dispositivo confirmó la acción de compartir");
     } catch (error) {
       if (!(error instanceof DOMException && error.name === "AbortError")) {
         setError("No se pudo compartir el resumen. Puedes copiarlo y enviarlo desde otra aplicación.");
       }
+    } finally {
+      setSharing(false);
     }
   }
 
@@ -70,7 +79,7 @@ export function Share({ pet, records, today, notify }: {
     <>
       <p className="muted">Se comparte el texto de este resumen. El expediente se guarda en este navegador.</p>
       <div className="actions">
-        {canShare && <Button className="primary" type="button" onClick={share}>Compartir resumen</Button>}
+        {canShare && <Button className="primary" type="button" onClick={share} disabled={sharing}>{sharing ? "Compartiendo…" : "Compartir resumen"}</Button>}
         <Button className={canShare ? "secondary-action" : "primary"} variant={canShare ? "outline" : "default"}
           type="button" onClick={copy}>Copiar resumen</Button>
       </div>

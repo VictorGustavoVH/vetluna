@@ -48,17 +48,28 @@ export type Medication = {
   finishedOn: string;
 };
 
-export type Administration = {
+export type DoseValues = {
+  date: string;
+  time: string;
+  slot: string;
+  notes: string;
+};
+
+export type DoseRevision = {
+  kind: "Corregida" | "Anulada";
+  reason: string;
+  at: string;
+  previous: DoseValues;
+};
+
+export type Administration = DoseValues & {
   id: string;
   petId: string;
   treatmentId: string;
   medication: string;
   directions: string;
-  date: string;
-  time: string;
-  slot: string;
-  status: "Registrada";
-  notes: string;
+  status: "Registrada" | DoseRevision["kind"];
+  revisions?: DoseRevision[];
 };
 
 export type Records = {
@@ -107,6 +118,18 @@ export function careStatus(care: Care, today: string) {
 export function treatmentStatus(treatment: Medication, today: string) {
   if (treatment.finishedOn || treatment.end < today) return "Finalizado";
   return treatment.start > today ? "Programado" : "Activo";
+}
+
+export function lastDoseDate(treatment: Medication, today: string) {
+  return [today, treatment.end, treatment.finishedOn || today].sort()[0];
+}
+
+export function doseValues({ date, time, slot, notes }: DoseValues): DoseValues {
+  return { date, time, slot, notes };
+}
+
+export function formatRevisionTime(at: string) {
+  return new Intl.DateTimeFormat("es-MX", { dateStyle: "long", timeStyle: "short" }).format(new Date(at));
 }
 
 export function duration({ start, end }: Medication) {
