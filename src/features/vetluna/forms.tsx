@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { careTypes, localDate, type Care, type Medication, type Pet } from "./data";
+import { careTypes, formatDate, localDate, type Care, type Medication, type Pet } from "./data";
 
 export function fieldValue(form: FormData, name: string) {
   return String(form.get(name) ?? "").trim();
@@ -25,27 +25,38 @@ type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 function validationMessage(control: Control) {
   const { validity } = control;
   const label = control.dataset.fieldLabel ?? "este campo";
-  if (validity.badInput) return `Introduce un valor válido en «${label}».`;
+  if (validity.badInput) {
+    if (control.type === "date") return "Introduce una fecha válida con día, mes y año.";
+    if (control.type === "time") return "Introduce una hora válida con horas y minutos.";
+    if (control.name === "weight") return "Introduce el peso como número, por ejemplo 4.5.";
+    return `Introduce un valor válido en «${label}».`;
+  }
   if (validity.valueMissing || (control.required && !control.value.trim())) {
+    if (control.name === "confirmNearby") return "Marca la casilla para confirmar que es otra administración.";
     return control instanceof HTMLSelectElement ? `Selecciona una opción en «${label}».` : `Completa el campo «${label}».`;
   }
+  if (control.name === "slot" && control instanceof HTMLSelectElement && control.selectedOptions[0]?.disabled) {
+    return "Ese horario ya está registrado para esta fecha. Selecciona otro horario o elige «Sin horario asociado».";
+  }
   if (validity.rangeUnderflow || validity.rangeOverflow) {
-    if (control.name === "date" && control instanceof HTMLInputElement && control.min) {
-      return "Elige una fecha dentro del periodo del tratamiento y que ya haya ocurrido.";
-    }
     if (control.name === "birth") return "La fecha de nacimiento no puede ser posterior a hoy.";
     if (control.name === "weight") return "Introduce un peso de al menos 0.01 kg.";
+    if (control instanceof HTMLInputElement && control.type === "date") {
+      const limit = formatDate(validity.rangeUnderflow ? control.min : control.max);
+      return validity.rangeUnderflow ? `Elige el ${limit} o una fecha posterior.` : `Elige el ${limit} o una fecha anterior.`;
+    }
     return `Revisa el valor permitido en «${label}».`;
   }
   if (validity.stepMismatch && control.name === "weight") return "Introduce un peso con hasta dos decimales.";
   return validity.valid ? "" : control.validationMessage;
 }
 
-export function ActionForm({ children, label, onSave, onCancel }: {
+export function ActionForm({ children, label, onSave, onCancel, relatedFields }: {
   children?: ReactNode;
   label: string;
   onSave: (form: FormData) => Promise<void>;
   onCancel?: () => void;
+  relatedFields?: Record<string, string[]>;
 }) {
   const inFlight = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
@@ -60,6 +71,22 @@ export function ActionForm({ children, label, onSave, onCancel }: {
     if (control instanceof HTMLElement) control.focus();
     focusField.current = "";
   }, [fields, saving]);
+
+  function updateField(event: FormEvent<HTMLFormElement>) {
+    const control = event.target;
+    if (!(control instanceof HTMLInputElement || control instanceof HTMLSelectElement || control instanceof HTMLTextAreaElement)) return;
+    const { name } = control;
+    const related = relatedFields?.[name] ?? [];
+    const message = validationMessage(control);
+    setFields((current) => {
+      if (!current[name] && !related.some((field) => current[field])) return current;
+      const next = { ...current };
+      for (const field of related) delete next[field];
+      if (current[name] && message) next[name] = message;
+      else delete next[name];
+      return next;
+    });
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -95,7 +122,7 @@ export function ActionForm({ children, label, onSave, onCancel }: {
   }
 
   return (
-    <form ref={formRef} className="record" noValidate onSubmit={submit} aria-busy={saving}>
+    <form ref={formRef} className="record" noValidate onSubmit={submit} onChange={updateField} aria-busy={saving}>
       <fieldset disabled={saving}>
         <FieldErrors.Provider value={fields}>{children}</FieldErrors.Provider>
         {error && <p className="form-error" role="alert">{error}</p>}
@@ -168,6 +195,7 @@ export function Notes({ label = "Observaciones (opcional)", name = "notes", valu
 }
 
 async function photoData(file: File) {
+  if (!file.size) throw new FieldError("photo", "La foto está vacía. Elige otro archivo.");
   if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 8 * 1024 * 1024) {
     throw new FieldError("photo", "Elige una foto JPG, PNG o WebP de hasta 8 MB.");
   }
@@ -200,7 +228,7 @@ export function PetForm({ pet, today, onSave }: {
     const name = requiredValue(form, "name", "Nombre");
     const species = requiredValue(form, "species", "Especie");
     const file = form.get("photo");
-    const photo = file instanceof File && file.size ? await photoData(file) : form.has("removePhoto") ? "" : (pet?.photo ?? "");
+    const photo = file instanceof File && file.name ? await photoData(file) : form.has("removePhoto") ? "" : (pet?.photo ?? "");
     await onSave({
       name, species, photo,
       breed: fieldValue(form, "breed"),
@@ -277,13 +305,14 @@ export function MedicationForm({ treatment, onSave }: {
   onSave: (treatment: Omit<Medication, "id" | "petId" | "finishedOn">) => Promise<void>;
 }) {
   return (
-    <ActionForm label="Guardar tratamiento" onSave={(form) => {
+    <ActionForm label="Guardar tratamiento" relatedFields={{ start: ["end"] }} onSave={(form) => {
       const start = requiredValue(form, "start", "Fecha de inicio");
       const end = requiredValue(form, "end", "Fecha de finalización");
       if (end < start) throw new FieldError("end", "La fecha de finalización debe ser igual o posterior al inicio.");
-      const times = fieldValue(form, "times").split(",").map((time) => time.trim()).filter(Boolean);
+      const schedule = fieldValue(form, "times");
+      const times = schedule ? schedule.split(",").map((time) => time.trim()) : [];
       if (times.some((time) => !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))) {
-        throw new FieldError("times", "Escribe los horarios en formato de 24 horas HH:MM, separados por comas.");
+        throw new FieldError("times", "Escribe horas válidas en formato de 24 horas, por ejemplo 08:00, 20:30.");
       }
       if (new Set(times).size !== times.length) throw new FieldError("times", "Cada horario debe aparecer una sola vez.");
       return onSave({

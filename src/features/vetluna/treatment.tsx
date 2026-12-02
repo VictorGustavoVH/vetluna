@@ -28,7 +28,7 @@ export function DoseForm({ treatment, doses, existing, onRecord }: {
   }, [warning]);
 
   async function save(form: FormData) {
-    const selectedSlot = fieldValue(form, "slot");
+    const selectedSlot = times.length ? requiredValue(form, "slot", "Horario asociado") : "";
     try {
       await onRecord({
         date: requiredValue(form, "date", "Fecha de administración"),
@@ -44,7 +44,8 @@ export function DoseForm({ treatment, doses, existing, onRecord }: {
   }
 
   return (
-    <ActionForm label={existing ? "Confirmar corrección" : "Confirmar administración"} onSave={save}>
+    <ActionForm label={existing ? "Confirmar corrección" : "Confirmar administración"} onSave={save}
+      relatedFields={{ date: ["time", "slot", "confirmNearby"], time: ["confirmNearby"], slot: ["confirmNearby"] }}>
       <p>{existing ? "Se conservarán los datos originales de" : "Confirma que ya administraste"} <strong>{existing?.medication ?? treatment.name}</strong>.</p>
       <p className="rx dose-directions">{existing?.directions ?? treatment.directions}</p>
       {retrospective && <p className="muted">Puedes registrar administraciones realizadas hasta el {formatDate(max)}.</p>}
